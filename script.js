@@ -25,13 +25,14 @@ const fishVoiceIdEl = document.getElementById('fish-voice-id');
 const practiceModeEl = document.getElementById('practice-mode');
 const targetLanguageEl = document.getElementById('target-language');
 const explanationLanguageEl = document.getElementById('explanation-language');
+const levelSelectEl = document.getElementById('level-select');
 const temperatureEl = document.getElementById('temperature');
 const tempValEl = document.getElementById('temp-val');
 const geminiStatusDot = document.getElementById('gemini-status-dot');
 const geminiStatusText = document.getElementById('gemini-status-text');
 const fishStatusDot = document.getElementById('fish-status-dot');
 const fishStatusText = document.getElementById('fish-status-text');
-const resetHistoryBtn = document.getElementById('reset-history');
+const clearAllBtn = document.getElementById('clear-all-btn');
 const chatWindow = document.getElementById('chat-window');
 const recordingVisualizer = document.getElementById('recording-visualizer');
 const recordTimerEl = document.getElementById('record-timer');
@@ -92,21 +93,58 @@ inputModeEl.addEventListener('change', (e) => {
     saveSettings();
 });
 
-// 3. Clear Chat History
-resetHistoryBtn.addEventListener('click', () => {
-    chatHistory = [];
-    chatWindow.innerHTML = `
-        <div class="welcome-message">
-            <div class="welcome-icon">🎓</div>
-            <h2>Ready to practice?</h2>
-            <p>Speak or type to begin your conversation. Make sure you've entered your Gemini and Fish Audio API keys in Settings!</p>
-            <div class="command-info">
-                <span>Open <strong>Settings</strong> (gear icon) to add your free API keys and pick a practice mode.</span>
-            </div>
+// 3. Clear Chat History (button lives in the header, top of the app)
+const CHAT_KEY = 'talkerChatHistory';
+const WELCOME_HTML = `
+    <div class="welcome-message">
+        <div class="welcome-icon">🎓</div>
+        <h2>Ready to practice?</h2>
+        <p>Speak or type to begin your conversation. Make sure you've entered your Gemini and Fish Audio API keys in Settings!</p>
+        <div class="command-info">
+            <span>Open <strong>Settings</strong> (gear icon) to add your free API keys and pick a practice mode.</span>
         </div>
-    `;
+    </div>
+`;
+
+function clearAllHistory() {
+    if (!confirm("Удалить всю историю диалога? Это действие нельзя отменить.")) return;
+    document.querySelectorAll('audio').forEach(a => a.pause());
+    chatHistory = [];
+    localStorage.removeItem(CHAT_KEY);
+    chatWindow.innerHTML = WELCOME_HTML;
     settingsSidebar.classList.remove('open');
-});
+}
+
+clearAllBtn.addEventListener('click', clearAllHistory);
+
+function saveChatHistory() {
+    localStorage.setItem(CHAT_KEY, JSON.stringify(chatHistory));
+}
+
+function restoreChatHistory() {
+    let stored = [];
+    try {
+        stored = JSON.parse(localStorage.getItem(CHAT_KEY)) || [];
+    } catch (e) {
+        stored = [];
+    }
+    if (!stored.length) return;
+
+    chatHistory = stored;
+    document.querySelector('.welcome-message')?.remove();
+
+    chatHistory.forEach(entry => {
+        if (entry.role === 'user') {
+            appendMessage('user', entry.content);
+        } else {
+            appendAssistantMessage({
+                model_voice: entry.content,
+                explanation: entry.explanation || '',
+                raw: entry.raw || entry.content,
+            });
+        }
+    });
+}
 
 // 4. Settings persistence (localStorage) & Practice Mode presets
 const SETTINGS_KEY = 'talkerSettings';
@@ -120,6 +158,7 @@ function saveSettings() {
         practiceMode: practiceModeEl.value,
         targetLanguage: targetLanguageEl.value,
         explanationLanguage: explanationLanguageEl.value,
+        level: levelSelectEl.value,
         customSystemPrompt: practiceModeEl.value === 'custom' ? systemPromptEl.value : undefined,
         temperature: temperatureEl.value,
         inputMode: inputModeEl.value,
@@ -143,6 +182,7 @@ function loadSettings() {
     practiceModeEl.value = settings.practiceMode || 'english-tutor';
     targetLanguageEl.value = settings.targetLanguage || 'English';
     explanationLanguageEl.value = settings.explanationLanguage || 'Russian';
+    levelSelectEl.value = settings.level || 'B1';
     temperatureEl.value = settings.temperature || 0.7;
     tempValEl.textContent = temperatureEl.value;
     inputModeEl.value = settings.inputMode || 'direct-audio';
@@ -159,7 +199,7 @@ function applyPracticeMode(customPromptOverride) {
     if (!preset) return;
 
     if (preset.buildPrompt) {
-        systemPromptEl.value = preset.buildPrompt(targetLanguageEl.value, explanationLanguageEl.value);
+        systemPromptEl.value = preset.buildPrompt(targetLanguageEl.value, explanationLanguageEl.value, levelSelectEl.value);
         systemPromptEl.setAttribute('readonly', 'readonly');
     } else {
         systemPromptEl.value = customPromptOverride || '';
@@ -176,6 +216,10 @@ targetLanguageEl.addEventListener('change', () => {
     saveSettings();
 });
 explanationLanguageEl.addEventListener('change', () => {
+    applyPracticeMode(systemPromptEl.value);
+    saveSettings();
+});
+levelSelectEl.addEventListener('change', () => {
     applyPracticeMode(systemPromptEl.value);
     saveSettings();
 });
@@ -196,6 +240,7 @@ function updateConfigStatus() {
 }
 
 loadSettings();
+restoreChatHistory();
 
 // 5. Initialize Web Speech Recognition
 function initSpeechRecognition() {
@@ -621,6 +666,7 @@ function deleteMessage(bubbleContainer, mode) {
         chatHistory = chatHistory.slice(0, pos);
         containers.slice(pos).forEach(c => c.remove());
     }
+    saveChatHistory();
 
     console.log(`[Delete] Mode=${mode}, position=${pos}. Remaining history count: ${chatHistory.length}`);
 }
@@ -824,6 +870,7 @@ async function sendTextMessage() {
     // Render user message bubble
     appendMessage('user', text);
     chatHistory.push({ role: 'user', content: text });
+    saveChatHistory();
 
     // Show typing
     showTypingIndicator();
@@ -852,7 +899,8 @@ async function sendTextMessage() {
 
         // Append response & trigger TTS
         const bubble = appendAssistantMessage(parsed);
-        chatHistory.push({ role: 'assistant', content: parsed.model_voice });
+        chatHistory.push({ role: 'assistant', content: parsed.model_voice, explanation: parsed.explanation || '', raw: parsed.raw });
+        saveChatHistory();
 
         await generateTTS(parsed.model_voice, bubble);
 
@@ -911,7 +959,8 @@ async function sendVoiceToLLM(wavBlob) {
 
         // Append model response & TTS
         const bubble = appendAssistantMessage(parsed);
-        chatHistory.push({ role: 'assistant', content: parsed.model_voice });
+        chatHistory.push({ role: 'assistant', content: parsed.model_voice, explanation: parsed.explanation || '', raw: parsed.raw });
+        saveChatHistory();
 
         await generateTTS(parsed.model_voice, bubble);
 
