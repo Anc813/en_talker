@@ -44,6 +44,25 @@ TAR_FILE = "kokoro-en-v0_19.tar.bz2"
 DOWNLOAD_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2"
 LLAMA_SERVER_URL = "http://localhost:8080/v1/chat/completions"
 
+# Grammar-constrained JSON output (verified working against llama-server +
+# Gemma 4 12B) - replaces the old "hope the model emits raw JSON text"
+# approach with a schema llama.cpp actually enforces during decoding.
+RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "teacher_reply",
+        "schema": {
+            "type": "object",
+            "properties": {
+                "user_text": {"type": "string"},
+                "explanation": {"type": "string"},
+                "model_voice": {"type": "string"},
+            },
+            "required": ["user_text", "explanation", "model_voice"],
+        },
+    },
+}
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     download_model()
@@ -187,7 +206,7 @@ async def chat(payload: ChatRequest):
         "model": "gemma",
         "messages": formatted_messages,
         "temperature": payload.temperature,
-        "response_format": { "type": "json_object" },
+        "response_format": RESPONSE_FORMAT,
         "chat_template_kwargs": { "enable_thinking": False },
         "reasoning_control": True
     }
@@ -260,7 +279,7 @@ async def chat_audio(
         "model": "gemma",
         "messages": formatted_messages,
         "temperature": temperature,
-        "response_format": { "type": "json_object" },
+        "response_format": RESPONSE_FORMAT,
         "chat_template_kwargs": { "enable_thinking": False },
         "reasoning_control": True
     }
