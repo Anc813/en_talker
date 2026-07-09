@@ -464,10 +464,6 @@ function appendMessage(role, text, reasoningContent = "") {
 
     const bubbleContainer = document.createElement('div');
     bubbleContainer.className = `chat-bubble-container ${role}`;
-    
-    // Store message index for history rollback mapping
-    const msgIndex = chatHistory.length;
-    bubbleContainer.setAttribute('data-index', msgIndex);
 
     const bubble = document.createElement('div');
     bubble.className = 'chat-bubble';
@@ -483,28 +479,18 @@ function appendMessage(role, text, reasoningContent = "") {
     bubble.appendChild(content);
     bubble.contentElement = content; // Store reference to update text later
     bubble.headerElement = header; // Store reference to attach an inline speech player later
+    bubble.container = bubbleContainer; // Store reference for message-deletion controls
 
     if (role === 'user') {
         lastUserBubble = bubble;
         content.textContent = text;
-        
-        // Add history rollback button next to user header
-        const rollbackBtn = document.createElement('button');
-        rollbackBtn.className = 'rollback-btn';
-        rollbackBtn.title = 'Delete all messages after this point';
-        rollbackBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path></svg>`;
-        
-        rollbackBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            rollbackTo(msgIndex);
-        });
-        header.appendChild(rollbackBtn);
+        addDeleteButtons(header, bubbleContainer);
     } else {
         const rawBtn = document.createElement('button');
         rawBtn.className = 'raw-btn';
         rawBtn.textContent = 'raw';
         rawBtn.title = 'Show raw LLM response';
-        
+
         rawBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             let rawText = text;
@@ -515,12 +501,13 @@ function appendMessage(role, text, reasoningContent = "") {
             rawModal.classList.remove('hidden');
         });
         header.appendChild(rawBtn);
+        addDeleteButtons(header, bubbleContainer);
 
         const parsed = parseGemmaResponse(text, reasoningContent);
-        
+
         // Show English conversational reply
         content.textContent = parsed.reply;
-        
+
         // Render Russian grammar explanations in a box if present
         if (parsed.explanation) {
             const expBox = document.createElement('div');
@@ -532,35 +519,68 @@ function appendMessage(role, text, reasoningContent = "") {
 
     bubbleContainer.appendChild(bubble);
     chatWindow.appendChild(bubbleContainer);
-    
+
     // Auto-scroll
     chatWindow.scrollTop = chatWindow.scrollHeight;
-    
+
     return bubble;
 }
 
-// Rollback chat history and DOM to a specific message index
-function rollbackTo(index) {
-    if (!confirm("Are you sure you want to delete all messages after this point?")) {
+// Adds the two message-management icons to a bubble header:
+// - delete only this message
+// - delete this message and everything after it
+function addDeleteButtons(header, bubbleContainer) {
+    const deleteSingleBtn = document.createElement('button');
+    deleteSingleBtn.className = 'msg-action-btn delete-single-btn';
+    deleteSingleBtn.title = 'Удалить только это сообщение';
+    deleteSingleBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>`;
+    deleteSingleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteMessage(bubbleContainer, 'single');
+    });
+
+    const deleteBelowBtn = document.createElement('button');
+    deleteBelowBtn.className = 'msg-action-btn delete-below-btn';
+    deleteBelowBtn.title = 'Удалить это сообщение и всё, что после него';
+    deleteBelowBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path></svg>`;
+    deleteBelowBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteMessage(bubbleContainer, 'below');
+    });
+
+    header.appendChild(deleteSingleBtn);
+    header.appendChild(deleteBelowBtn);
+}
+
+// Delete a message bubble and keep chatHistory in sync.
+// mode 'single' removes only this message; mode 'below' removes this message
+// and everything that comes after it. Position is resolved by DOM order at
+// click time (not a stored index) so it stays correct regardless of prior
+// deletions.
+function deleteMessage(bubbleContainer, mode) {
+    const containers = Array.from(chatWindow.querySelectorAll('.chat-bubble-container'));
+    const pos = containers.indexOf(bubbleContainer);
+    if (pos === -1) return;
+
+    const confirmMsg = mode === 'single'
+        ? "Удалить это сообщение?"
+        : "Удалить это сообщение и все сообщения после него?";
+    if (!confirm(confirmMsg)) {
         return;
     }
-    
+
     // Stop any playing audio to avoid ghost voices
     document.querySelectorAll('audio').forEach(a => a.pause());
-    
-    // Truncate history array
-    chatHistory = chatHistory.slice(0, index + 1);
-    
-    // Remove DOM elements with index higher than targeted message
-    const containers = document.querySelectorAll('.chat-bubble-container');
-    containers.forEach(container => {
-        const containerIndex = parseInt(container.getAttribute('data-index'), 10);
-        if (!isNaN(containerIndex) && containerIndex > index) {
-            container.remove();
-        }
-    });
-    
-    console.log(`[Rollback] Conversation truncated to index ${index}. Remaining history count: ${chatHistory.length}`);
+
+    if (mode === 'single') {
+        chatHistory.splice(pos, 1);
+        bubbleContainer.remove();
+    } else {
+        chatHistory = chatHistory.slice(0, pos);
+        containers.slice(pos).forEach(c => c.remove());
+    }
+
+    console.log(`[Delete] Mode=${mode}, position=${pos}. Remaining history count: ${chatHistory.length}`);
 }
 
 // Append visual typing indicator
@@ -833,10 +853,13 @@ async function sendVoiceToLLM(wavBlob) {
         } else {
             userBubble.contentElement.textContent = '🎙️ (Voice message)';
         }
-        
+
+        // Push the user entry before rendering the assistant bubble so DOM
+        // order and chatHistory order stay 1:1 (needed for correct deletion).
+        chatHistory.push({ role: 'user', content: parsed.userText || "(Spoken input)" });
+
         // Append model response & TTS
         const bubble = appendMessage('assistant', modelReply, reasoning);
-        chatHistory.push({ role: 'user', content: parsed.userText || "(Spoken input)" });
         chatHistory.push({ role: 'assistant', content: modelReply });
         
         await generateTTS(parsed.reply, bubble);

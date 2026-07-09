@@ -814,8 +814,8 @@ body, html {
     100% { transform: scaleY(1.2); }
 }
 
-/* Rollback Button Styling */
-.rollback-btn {
+/* Message action buttons (delete this / delete this-and-below) */
+.msg-action-btn {
     background: none;
     border: none;
     color: var(--text-muted);
@@ -828,7 +828,7 @@ body, html {
     transition: all 0.2s ease;
 }
 
-.rollback-btn:hover {
+.msg-action-btn:hover {
     color: #ef4444;
     background-color: rgba(239, 68, 68, 0.1);
 }
