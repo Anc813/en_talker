@@ -1,7 +1,6 @@
 // App State
 let chatHistory = [];
 let isRecording = false;
-let isLlamaOnline = false;
 let audioContext = null;
 let mediaStream = null;
 let scriptProcessor = null;
@@ -19,11 +18,19 @@ const closeSettingsBtn = document.getElementById('close-settings');
 const settingsSidebar = document.getElementById('settings-sidebar');
 const systemPromptEl = document.getElementById('system-prompt');
 const inputModeEl = document.getElementById('input-mode');
-const voiceIdEl = document.getElementById('voice-id');
+const geminiApiKeyEl = document.getElementById('gemini-api-key');
+const geminiModelEl = document.getElementById('gemini-model');
+const fishApiKeyEl = document.getElementById('fish-api-key');
+const fishVoiceIdEl = document.getElementById('fish-voice-id');
+const practiceModeEl = document.getElementById('practice-mode');
+const targetLanguageEl = document.getElementById('target-language');
+const explanationLanguageEl = document.getElementById('explanation-language');
 const temperatureEl = document.getElementById('temperature');
 const tempValEl = document.getElementById('temp-val');
-const statusDot = document.getElementById('status-dot');
-const statusText = document.getElementById('status-text');
+const geminiStatusDot = document.getElementById('gemini-status-dot');
+const geminiStatusText = document.getElementById('gemini-status-text');
+const fishStatusDot = document.getElementById('fish-status-dot');
+const fishStatusText = document.getElementById('fish-status-text');
 const resetHistoryBtn = document.getElementById('reset-history');
 const chatWindow = document.getElementById('chat-window');
 const recordingVisualizer = document.getElementById('recording-visualizer');
@@ -72,6 +79,7 @@ document.addEventListener('click', (e) => {
 // Update temperature label
 temperatureEl.addEventListener('input', (e) => {
     tempValEl.textContent = e.target.value;
+    saveSettings();
 });
 
 // Update input mode badge
@@ -81,6 +89,7 @@ inputModeEl.addEventListener('change', (e) => {
     } else {
         modeBadge.textContent = "Direct Multimodal LLM Audio mode active";
     }
+    saveSettings();
 });
 
 // 3. Clear Chat History
@@ -89,37 +98,104 @@ resetHistoryBtn.addEventListener('click', () => {
     chatWindow.innerHTML = `
         <div class="welcome-message">
             <div class="welcome-icon">🎓</div>
-            <h2>Ready to practice English?</h2>
-            <p>Speak or type to begin your conversation. Make sure your local Gemma 4 model server is running!</p>
+            <h2>Ready to practice?</h2>
+            <p>Speak or type to begin your conversation. Make sure you've entered your Gemini and Fish Audio API keys in Settings!</p>
             <div class="command-info">
-                <span>Double-click the <code>run_gemma.bat</code> script in this folder to start the LLM.</span>
+                <span>Open <strong>Settings</strong> (gear icon) to add your free API keys and pick a practice mode.</span>
             </div>
         </div>
     `;
     settingsSidebar.classList.remove('open');
 });
 
-// 4. Check Llama Server Status
-async function checkLlamaStatus() {
+// 4. Settings persistence (localStorage) & Practice Mode presets
+const SETTINGS_KEY = 'talkerSettings';
+
+function saveSettings() {
+    const settings = {
+        geminiApiKey: geminiApiKeyEl.value,
+        geminiModel: geminiModelEl.value,
+        fishApiKey: fishApiKeyEl.value,
+        fishVoiceId: fishVoiceIdEl.value,
+        practiceMode: practiceModeEl.value,
+        targetLanguage: targetLanguageEl.value,
+        explanationLanguage: explanationLanguageEl.value,
+        customSystemPrompt: practiceModeEl.value === 'custom' ? systemPromptEl.value : undefined,
+        temperature: temperatureEl.value,
+        inputMode: inputModeEl.value,
+    };
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    updateConfigStatus();
+}
+
+function loadSettings() {
+    let settings = {};
     try {
-        const response = await fetch('/api/status');
-        const data = await response.json();
-        if (data.online) {
-            statusDot.className = 'dot online';
-            statusText.textContent = 'Gemma 4 Server Online';
-            isLlamaOnline = true;
-        } else {
-            throw new Error();
-        }
+        settings = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
     } catch (e) {
-        statusDot.className = 'dot offline';
-        statusText.textContent = 'Gemma 4 Server Offline';
-        isLlamaOnline = false;
+        settings = {};
+    }
+
+    geminiApiKeyEl.value = settings.geminiApiKey || '';
+    geminiModelEl.value = settings.geminiModel || 'gemini-2.5-flash';
+    fishApiKeyEl.value = settings.fishApiKey || '';
+    fishVoiceIdEl.value = settings.fishVoiceId || '';
+    practiceModeEl.value = settings.practiceMode || 'english-tutor';
+    targetLanguageEl.value = settings.targetLanguage || 'English';
+    explanationLanguageEl.value = settings.explanationLanguage || 'Russian';
+    temperatureEl.value = settings.temperature || 0.7;
+    tempValEl.textContent = temperatureEl.value;
+    inputModeEl.value = settings.inputMode || 'direct-audio';
+    modeBadge.textContent = inputModeEl.value === 'speech-recognition'
+        ? "Browser Speech-to-Text mode active"
+        : "Direct Multimodal LLM Audio mode active";
+
+    applyPracticeMode(settings.customSystemPrompt);
+    updateConfigStatus();
+}
+
+function applyPracticeMode(customPromptOverride) {
+    const preset = PRESETS[practiceModeEl.value];
+    if (!preset) return;
+
+    if (preset.buildPrompt) {
+        systemPromptEl.value = preset.buildPrompt(targetLanguageEl.value, explanationLanguageEl.value);
+        systemPromptEl.setAttribute('readonly', 'readonly');
+    } else {
+        systemPromptEl.value = customPromptOverride || '';
+        systemPromptEl.removeAttribute('readonly');
     }
 }
-// Initial status check & repeat every 10 seconds
-checkLlamaStatus();
-setInterval(checkLlamaStatus, 10000);
+
+practiceModeEl.addEventListener('change', () => {
+    applyPracticeMode('');
+    saveSettings();
+});
+targetLanguageEl.addEventListener('change', () => {
+    applyPracticeMode(systemPromptEl.value);
+    saveSettings();
+});
+explanationLanguageEl.addEventListener('change', () => {
+    applyPracticeMode(systemPromptEl.value);
+    saveSettings();
+});
+systemPromptEl.addEventListener('input', saveSettings);
+[geminiApiKeyEl, geminiModelEl, fishApiKeyEl, fishVoiceIdEl].forEach(el => {
+    el.addEventListener('input', saveSettings);
+    el.addEventListener('change', saveSettings);
+});
+
+function updateConfigStatus() {
+    const geminiConfigured = geminiApiKeyEl.value.trim().length > 0;
+    geminiStatusDot.className = geminiConfigured ? 'dot online' : 'dot offline';
+    geminiStatusText.textContent = geminiConfigured ? 'Gemini key set' : 'Gemini key not set';
+
+    const fishConfigured = fishApiKeyEl.value.trim().length > 0;
+    fishStatusDot.className = fishConfigured ? 'dot online' : 'dot offline';
+    fishStatusText.textContent = fishConfigured ? 'Fish Audio key set' : 'Fish Audio key not set';
+}
+
+loadSettings();
 
 // 5. Initialize Web Speech Recognition
 function initSpeechRecognition() {
@@ -128,7 +204,7 @@ function initSpeechRecognition() {
         console.warn("Web Speech API not supported in this browser.");
         return;
     }
-    
+
     recognition = new SpeechRecognition();
     recognition.continuous = false;
     recognition.interimResults = true;
@@ -154,7 +230,7 @@ function initSpeechRecognition() {
                 interimTranscript += event.results[i][0].transcript;
             }
         }
-        
+
         textInput.value = finalTranscript || interimTranscript;
     };
 
@@ -185,37 +261,37 @@ async function startAudioRecording() {
 
         mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         audioContext = new (window.AudioContext || window.webkitAudioContext)();
-        
+
         const inputSampleRate = audioContext.sampleRate;
         const outputSampleRate = 16000; // 16kHz is ideal for models and speech tools
-        
+
         audioInput = audioContext.createMediaStreamSource(mediaStream);
-        
+
         // 2048 sample buffer, 1 input channel, 1 output channel
         scriptProcessor = audioContext.createScriptProcessor(2048, 1, 1);
-        
+
         audioSamples = [];
         speechFramesCount = 0; // Reset speech frame counter
-        
+
         scriptProcessor.onaudioprocess = (e) => {
             const inputBuffer = e.inputBuffer.getChannelData(0);
             // Clone the float samples
             audioSamples.push(new Float32Array(inputBuffer));
-            
+
             // Auto-detect silence if enabled
             if (isHandsFreeMode) {
                 detectSilence(inputBuffer);
             }
         };
-        
+
         audioInput.connect(scriptProcessor);
         scriptProcessor.connect(audioContext.destination);
-        
+
         isRecording = true;
         micBtn.classList.add('recording');
         recordingVisualizer.classList.remove('hidden');
         startTimer();
-        
+
     } catch (err) {
         console.error("Error accessing microphone:", err);
         alert("Microphone access is required for voice chat.");
@@ -242,38 +318,38 @@ function stopAudioRecording() {
     if (mediaStream) {
         mediaStream.getTracks().forEach(track => track.stop());
     }
-    
+
     stopRecordingUI();
-    
+
     // Abort sending if we are in Hands-Free mode but the user never actually spoke
     if (isHandsFreeMode && !speakingStarted) {
         console.log("[VAD] Recording stopped, but no speech was detected. Aborting send to LLM.");
         return;
     }
-    
+
     // Process samples
     // Flatten nested Float32Array chunks
     let totalLength = 0;
     for (let chunk of audioSamples) {
         totalLength += chunk.length;
     }
-    
+
     if (totalLength === 0) return;
-    
+
     let flattenedSamples = new Float32Array(totalLength);
     let offset = 0;
     for (let chunk of audioSamples) {
         flattenedSamples.set(chunk, offset);
         offset += chunk.length;
     }
-    
+
     // Downsample to 16kHz
     const nativeSampleRate = audioContext ? audioContext.sampleRate : 48000;
     const downsampled = downsampleBuffer(flattenedSamples, nativeSampleRate, 16000);
-    
+
     // Encode to WAV Blob
     const wavBlob = encodeWAV(downsampled, 16000);
-    
+
     // Send to LLM
     sendVoiceToLLM(wavBlob);
 }
@@ -287,21 +363,21 @@ function detectSilence(samples) {
         sum += samples[i] * samples[i];
     }
     const rms = Math.sqrt(sum / samples.length);
-    
+
     // Increased threshold to avoid background noise triggering it
-    const SILENCE_RMS_THRESHOLD = 0.03; 
+    const SILENCE_RMS_THRESHOLD = 0.03;
     const SILENCE_DURATION_MS = 2000;
     const MIN_SPEECH_FRAMES = 5; // ~200ms of sustained volume to trigger 'speaking'
-    
+
     if (rms > SILENCE_RMS_THRESHOLD) {
         speechFramesCount++;
-        
+
         // Only trigger 'speakingStarted' if it wasn't a tiny click/pop
         if (!speakingStarted && speechFramesCount >= MIN_SPEECH_FRAMES) {
             speakingStarted = true;
             console.log("[VAD] Voice detected, active recording...");
         }
-        
+
         if (silenceStartTimer !== null) {
             clearTimeout(silenceStartTimer);
             silenceStartTimer = null;
@@ -311,7 +387,7 @@ function detectSilence(samples) {
         if (!speakingStarted) {
             speechFramesCount = 0;
         }
-        
+
         if (speakingStarted && silenceStartTimer === null) {
             silenceStartTimer = setTimeout(() => {
                 console.log("[VAD] Silence timeout reached, auto-sending...");
@@ -360,7 +436,7 @@ function writeString(view, offset, string) {
 function encodeWAV(samples, sampleRate) {
     const buffer = new ArrayBuffer(44 + samples.length * 2);
     const view = new DataView(buffer);
-    
+
     writeString(view, 0, 'RIFF');
     view.setUint32(4, 36 + samples.length * 2, true);
     writeString(view, 8, 'WAVE');
@@ -374,7 +450,7 @@ function encodeWAV(samples, sampleRate) {
     view.setUint16(34, 16, true); // Bits per sample
     writeString(view, 36, 'data');
     view.setUint32(40, samples.length * 2, true);
-    
+
     floatTo16BitPCM(view, 44, samples);
     return new Blob([view], { type: 'audio/wav' });
 }
@@ -422,49 +498,15 @@ micBtn.addEventListener('click', () => {
 
 let lastUserBubble = null;
 
-// Parse Gemma's JSON response
-function parseGemmaResponse(responseRaw, reasoningContent = "") {
-    let userText = "";
-    let thoughts = "";
-    let explanation = "";
-    let reply = "";
-    
-    try {
-        const parsed = JSON.parse(responseRaw);
-        userText = (parsed.user_text || "").trim();
-        explanation = (parsed.explanation || "").trim();
-        reply = (parsed.model_voice || "").trim();
-    } catch (e) {
-        console.warn("Failed to parse JSON response, falling back to raw text:", e);
-        reply = responseRaw.trim();
-    }
-    
-    // Safety check: if reply contains Cyrillic letters (Russian) and parsing failed or wasn't clean
-    const cyrillicPattern = /[\u0400-\u04FF]/;
-    if (cyrillicPattern.test(reply)) {
-        // If the reply is purely Cyrillic, we probably shouldn't TTS it in English
-        // Let's only clear it if we failed to parse JSON (meaning it's a raw fallback)
-        try { JSON.parse(responseRaw); } catch(e) { reply = ""; }
-    }
-    
-    // Since we removed thoughts from the JSON output prompt to save tokens,
-    // we use reasoningContent (from the model's native reasoning) as our thoughts
-    if (!thoughts && reasoningContent) {
-        thoughts = reasoningContent.trim();
-    }
-    
-    return { userText, thoughts, explanation, reply };
-}
-
 // 8. Render Message Bubble
-function appendMessage(role, text, reasoningContent = "") {
+function appendMessage(role, text) {
     // Remove welcome message on first activity
     const welcome = document.querySelector('.welcome-message');
     if (welcome) welcome.remove();
 
     const bubbleContainer = document.createElement('div');
     bubbleContainer.className = `chat-bubble-container ${role}`;
-    
+
     // Store message index for history rollback mapping
     const msgIndex = chatHistory.length;
     bubbleContainer.setAttribute('data-index', msgIndex);
@@ -486,55 +528,55 @@ function appendMessage(role, text, reasoningContent = "") {
     if (role === 'user') {
         lastUserBubble = bubble;
         content.textContent = text;
-        
+
         // Add history rollback button next to user header
         const rollbackBtn = document.createElement('button');
         rollbackBtn.className = 'rollback-btn';
         rollbackBtn.title = 'Delete all messages after this point';
         rollbackBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path></svg>`;
-        
+
         rollbackBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             rollbackTo(msgIndex);
         });
         header.appendChild(rollbackBtn);
     } else {
-        const rawBtn = document.createElement('button');
-        rawBtn.className = 'raw-btn';
-        rawBtn.textContent = 'raw';
-        rawBtn.title = 'Show raw LLM response';
-        
-        rawBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            let rawText = text;
-            if (reasoningContent) {
-                rawText = `<thought>\n${reasoningContent}\n</thought>\n\n${text}`;
-            }
-            rawContent.textContent = rawText;
-            rawModal.classList.remove('hidden');
-        });
-        header.appendChild(rawBtn);
-
-        const parsed = parseGemmaResponse(text, reasoningContent);
-        
-        // Show English conversational reply
-        content.textContent = parsed.reply;
-        
-        // Render Russian grammar explanations in a box if present
-        if (parsed.explanation) {
-            const expBox = document.createElement('div');
-            expBox.className = 'explanation-box';
-            expBox.innerHTML = `<strong>💡 Совет учителя:</strong>${parsed.explanation}`;
-            bubble.appendChild(expBox);
-        }
+        content.textContent = text;
     }
 
     bubbleContainer.appendChild(bubble);
     chatWindow.appendChild(bubbleContainer);
-    
+
     // Auto-scroll
     chatWindow.scrollTop = chatWindow.scrollHeight;
-    
+
+    return bubble;
+}
+
+// Render an assistant reply that came back from /api/gemini-chat as
+// {user_text, explanation, model_voice, raw}
+function appendAssistantMessage(parsed) {
+    const bubble = appendMessage('assistant', parsed.model_voice);
+
+    const header = bubble.querySelector('.bubble-header');
+    const rawBtn = document.createElement('button');
+    rawBtn.className = 'raw-btn';
+    rawBtn.textContent = 'raw';
+    rawBtn.title = 'Show raw LLM response';
+    rawBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        rawContent.textContent = parsed.raw || JSON.stringify(parsed, null, 2);
+        rawModal.classList.remove('hidden');
+    });
+    header.appendChild(rawBtn);
+
+    if (parsed.explanation) {
+        const expBox = document.createElement('div');
+        expBox.className = 'explanation-box';
+        expBox.innerHTML = `<strong>💡 Совет учителя:</strong>${parsed.explanation}`;
+        bubble.appendChild(expBox);
+    }
+
     return bubble;
 }
 
@@ -543,13 +585,13 @@ function rollbackTo(index) {
     if (!confirm("Are you sure you want to delete all messages after this point?")) {
         return;
     }
-    
+
     // Stop any playing audio to avoid ghost voices
     document.querySelectorAll('audio').forEach(a => a.pause());
-    
+
     // Truncate history array
     chatHistory = chatHistory.slice(0, index + 1);
-    
+
     // Remove DOM elements with index higher than targeted message
     const containers = document.querySelectorAll('.chat-bubble-container');
     containers.forEach(container => {
@@ -558,7 +600,7 @@ function rollbackTo(index) {
             container.remove();
         }
     });
-    
+
     console.log(`[Rollback] Conversation truncated to index ${index}. Remaining history count: ${chatHistory.length}`);
 }
 
@@ -588,7 +630,7 @@ function showTypingIndicator() {
     bubbleContainer.appendChild(bubble);
     chatWindow.appendChild(bubbleContainer);
     chatWindow.scrollTop = chatWindow.scrollHeight;
-    
+
     typingBubble = bubbleContainer;
 }
 
@@ -625,7 +667,7 @@ function addSpeechPlayerToBubble(bubbleElement, audioUrl) {
     speechPlayer.appendChild(playBtn);
     speechPlayer.appendChild(track);
     speechPlayer.appendChild(timeEl);
-    
+
     bubbleElement.appendChild(speechPlayer);
 
     const audio = new Audio(audioUrl);
@@ -663,7 +705,7 @@ function addSpeechPlayerToBubble(bubbleElement, audioUrl) {
         if (audio.duration) {
             const percentage = (audio.currentTime / audio.duration) * 100;
             progress.style.width = `${percentage}%`;
-            
+
             const curMin = String(Math.floor(audio.currentTime / 60)).padStart(2, '0');
             const curSec = String(Math.floor(audio.currentTime % 60)).padStart(2, '0');
             timeEl.textContent = `${curMin}:${curSec}`;
@@ -682,7 +724,7 @@ function addSpeechPlayerToBubble(bubbleElement, audioUrl) {
         playBtn.classList.remove('playing');
         progress.style.width = '0%';
         timeEl.textContent = '00:00';
-        
+
         // Auto-resume listening for Hands-Free mode
         if (isHandsFreeMode && !isRecording) {
             console.log("[Hands-Free] TTS finished playing. Auto-resuming listening in 500ms...");
@@ -708,7 +750,7 @@ function addSpeechPlayerToBubble(bubbleElement, audioUrl) {
     audio.play().catch(e => console.log("Auto-play blocked by browser. Click play button to hear response."));
 }
 
-// 10. Generate Kokoro TTS
+// 10. Generate Fish Audio TTS
 async function generateTTS(text, bubbleEl) {
     try {
         const cleanText = text.replace(/[*_`#]/g, '').trim();
@@ -716,18 +758,25 @@ async function generateTTS(text, bubbleEl) {
             console.log("[TTS] Cleaned text is empty, skipping speech synthesis.");
             return;
         }
-        
-        const response = await fetch('/api/tts', {
+
+        if (!fishApiKeyEl.value.trim()) {
+            console.warn("[TTS] Fish Audio API key not set, skipping speech synthesis.");
+            return;
+        }
+
+        const response = await fetch('/api/fish-tts', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+                api_key: fishApiKeyEl.value.trim(),
                 text: cleanText,
-                voice_id: parseInt(voiceIdEl.value, 10)
+                reference_id: fishVoiceIdEl.value.trim() || undefined,
             })
         });
 
         if (!response.ok) {
-            throw new Error("TTS generation failed");
+            const data = await response.json().catch(() => ({}));
+            throw new Error(data.detail || "TTS generation failed");
         }
 
         const audioBlob = await response.blob();
@@ -742,25 +791,31 @@ async function generateTTS(text, bubbleEl) {
 async function sendTextMessage() {
     const text = textInput.value.trim();
     if (!text) return;
-    
+
+    if (!geminiApiKeyEl.value.trim()) {
+        alert("Please enter your Gemini API key in Settings first.");
+        return;
+    }
+
     textInput.value = '';
-    
+
     // Render user message bubble
     appendMessage('user', text);
     chatHistory.push({ role: 'user', content: text });
-    
+
     // Show typing
     showTypingIndicator();
-    
+
     try {
-        const response = await fetch('/api/chat', {
+        const response = await fetch('/api/gemini-chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+                api_key: geminiApiKeyEl.value.trim(),
+                model: geminiModelEl.value,
                 messages: chatHistory,
                 system_prompt: systemPromptEl.value,
                 temperature: parseFloat(temperatureEl.value),
-                max_tokens: 1024
             })
         });
 
@@ -771,77 +826,83 @@ async function sendTextMessage() {
             throw new Error(data.detail || "Server returned an error");
         }
 
-        const data = await response.json();
-        const msgObj = data.choices[0].message;
-        const modelReply = msgObj.content;
-        const reasoning = msgObj.reasoning_content || "";
-        
+        const parsed = await response.json();
+
         // Append response & trigger TTS
-        const bubble = appendMessage('assistant', modelReply, reasoning);
-        chatHistory.push({ role: 'assistant', content: modelReply });
-        
-        const parsed = parseGemmaResponse(modelReply, reasoning);
-        await generateTTS(parsed.reply, bubble);
+        const bubble = appendAssistantMessage(parsed);
+        chatHistory.push({ role: 'assistant', content: parsed.model_voice });
+
+        await generateTTS(parsed.model_voice, bubble);
 
     } catch (err) {
         hideTypingIndicator();
-        appendMessage('assistant', `⚠️ Error: ${err.message}. Please check if the local Gemma 4 server is active on port 8080.`);
+        appendMessage('assistant', `⚠️ Error: ${err.message}`);
         console.error(err);
     }
 }
 
 // 12. Send Raw Voice Message to LLM (Direct Audio Input Multimodal)
 async function sendVoiceToLLM(wavBlob) {
+    if (!geminiApiKeyEl.value.trim()) {
+        alert("Please enter your Gemini API key in Settings first.");
+        return;
+    }
+
     const userBubble = appendMessage('user', '🎙️ (Sending voice...)');
     showTypingIndicator();
-    
-    const formData = new FormData();
-    formData.append('audio_file', wavBlob, 'user_voice.wav');
-    formData.append('system_prompt', systemPromptEl.value);
-    formData.append('temperature', parseFloat(temperatureEl.value));
-    formData.append('max_tokens', 1024);
-    formData.append('history_json', JSON.stringify(chatHistory));
-    
+
     try {
-        const response = await fetch('/api/chat-audio', {
+        const audioBase64 = await blobToBase64(wavBlob);
+
+        const response = await fetch('/api/gemini-chat', {
             method: 'POST',
-            body: formData
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                api_key: geminiApiKeyEl.value.trim(),
+                model: geminiModelEl.value,
+                messages: chatHistory,
+                system_prompt: systemPromptEl.value,
+                temperature: parseFloat(temperatureEl.value),
+                audio_base64: audioBase64,
+                audio_mime_type: 'audio/wav',
+            })
         });
-        
+
         hideTypingIndicator();
-        
+
         if (!response.ok) {
             const data = await response.json();
             throw new Error(data.detail || "Server returned an error");
         }
-        
-        const data = await response.json();
-        const msgObj = data.choices[0].message;
-        const modelReply = msgObj.content;
-        const reasoning = msgObj.reasoning_content || "";
-        
-        const parsed = parseGemmaResponse(modelReply, reasoning);
-        
+
+        const parsed = await response.json();
+
         // Update user bubble with the transcribed text!
-        if (parsed.userText) {
-            userBubble.contentElement.textContent = `🎙️ ${parsed.userText}`;
-        } else {
-            userBubble.contentElement.textContent = '🎙️ (Voice message)';
-        }
-        
+        userBubble.contentElement.textContent = parsed.user_text ? `🎙️ ${parsed.user_text}` : '🎙️ (Voice message)';
+
         // Append model response & TTS
-        const bubble = appendMessage('assistant', modelReply, reasoning);
-        chatHistory.push({ role: 'user', content: parsed.userText || "(Spoken input)" });
-        chatHistory.push({ role: 'assistant', content: modelReply });
-        
-        await generateTTS(parsed.reply, bubble);
-        
+        const bubble = appendAssistantMessage(parsed);
+        chatHistory.push({ role: 'user', content: parsed.user_text || "(Spoken input)" });
+        chatHistory.push({ role: 'assistant', content: parsed.model_voice });
+
+        await generateTTS(parsed.model_voice, bubble);
+
     } catch (err) {
         hideTypingIndicator();
         userBubble.contentElement.textContent = '⚠️ (Failed to send voice)';
-        appendMessage('assistant', `⚠️ Error in Multimodal mode: ${err.message}. Ensure Gemma 4 is running with '--mmproj' loaded.`);
+        appendMessage('assistant', `⚠️ Error: ${err.message}`);
         console.error(err);
     }
+}
+
+// Convert a Blob to a base64 string (without the data: URL prefix)
+function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+    });
 }
 
 // Event Listeners for sending
@@ -861,62 +922,70 @@ previewVoiceBtn.addEventListener('click', async () => {
         previewAudio.pause();
         return;
     }
-    
+
+    if (!fishApiKeyEl.value.trim()) {
+        alert("Please enter your Fish Audio API key in Settings first.");
+        return;
+    }
+
     previewVoiceBtn.style.opacity = '0.5';
     previewVoiceBtn.title = "Generating preview...";
-    
+
     try {
-        const text = "Hello! I am ready to help you practice English. How do I sound?";
-        const voiceId = parseInt(voiceIdEl.value, 10);
-        
-        const response = await fetch('/api/tts', {
+        const text = "Hello! I am ready to help you practice. How do I sound?";
+
+        const response = await fetch('/api/fish-tts', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text: text, voice_id: voiceId })
+            body: JSON.stringify({
+                api_key: fishApiKeyEl.value.trim(),
+                text: text,
+                reference_id: fishVoiceIdEl.value.trim() || undefined,
+            })
         });
-        
+
         if (!response.ok) throw new Error("TTS failed");
-        
+
         const blob = await response.blob();
         const url = URL.createObjectURL(blob);
-        
+
         // Stop any currently playing audio
         document.querySelectorAll('audio').forEach(a => a.pause());
-        
+
         previewAudio = new Audio(url);
         previewAudio.addEventListener('play', () => {
             previewVoiceBtn.style.opacity = '1';
             previewVoiceBtn.title = "Pause Preview";
             previewVoiceBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
         });
-        
+
         previewAudio.addEventListener('ended', () => {
             previewVoiceBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>`;
             previewVoiceBtn.title = "Preview Voice";
         });
-        
+
         previewAudio.addEventListener('pause', () => {
             previewVoiceBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>`;
             previewVoiceBtn.title = "Preview Voice";
         });
-        
+
         await previewAudio.play();
     } catch (err) {
         console.error(err);
         previewVoiceBtn.style.opacity = '1';
         previewVoiceBtn.title = "Preview Voice";
-        alert("Failed to generate preview. Make sure the backend server is running.");
+        alert("Failed to generate preview. Check your Fish Audio API key.");
     }
 });
 
 // 14. Hands-Free Mode Toggle
 handsFreeBtn.addEventListener('click', () => {
     isHandsFreeMode = !isHandsFreeMode;
-    
+
     if (isHandsFreeMode) {
         handsFreeBtn.classList.add('active');
         console.log("[Hands-Free] Mode ENABLED.");
-        
+
         // If not already recording, start immediately
         if (!isRecording) {
             micBtn.click();
@@ -924,7 +993,7 @@ handsFreeBtn.addEventListener('click', () => {
     } else {
         handsFreeBtn.classList.remove('active');
         console.log("[Hands-Free] Mode DISABLED.");
-        
+
         // If currently recording, stop it
         if (isRecording) {
             micBtn.click();

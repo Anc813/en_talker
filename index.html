@@ -47,39 +47,72 @@
                 </div>
                 
                 <div class="settings-group">
+                    <label for="gemini-api-key">Gemini API Key</label>
+                    <input type="password" id="gemini-api-key" placeholder="AIza...">
+                    <p class="settings-help">Free key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Stored only in your browser, sent to our small local proxy, never saved server-side.</p>
+                </div>
+
+                <div class="settings-group">
+                    <label for="gemini-model">Gemini Model</label>
+                    <select id="gemini-model">
+                        <option value="gemini-2.5-flash" selected>gemini-2.5-flash</option>
+                        <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+                        <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
+                    </select>
+                </div>
+
+                <div class="settings-group">
+                    <label for="fish-api-key">Fish Audio API Key</label>
+                    <input type="password" id="fish-api-key" placeholder="Your Fish Audio API key">
+                    <p class="settings-help">Free key from <a href="https://fish.audio/app/api-keys/" target="_blank" rel="noopener">fish.audio</a> (S2.1 Pro free tier).</p>
+                </div>
+
+                <div class="settings-group">
+                    <label for="fish-voice-id">Fish Audio Voice ID</label>
+                    <div class="voice-selector-container">
+                        <input type="text" id="fish-voice-id" style="flex: 1;" placeholder="28d7147855a0432c81b53dcaf4400cfa">
+                        <button id="preview-voice-btn" class="icon-btn" title="Preview Voice" style="height: 38px; width: 38px; border-radius: 8px;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                        </button>
+                    </div>
+                    <p class="settings-help">Leave blank to use the default voice. Browse more voices in the <a href="https://fish.audio/discover" target="_blank" rel="noopener">Fish Audio voice catalog</a> and paste in the model ID from the URL.</p>
+                </div>
+
+                <div class="settings-group">
+                    <label for="practice-mode">Practice Mode</label>
+                    <select id="practice-mode">
+                        <option value="english-tutor" selected>English Tutor</option>
+                        <option value="interview-coach">Interview Coach</option>
+                        <option value="conversation-advisor">Conversation Advisor</option>
+                        <option value="custom">Custom</option>
+                    </select>
+                </div>
+
+                <div class="settings-group">
+                    <label for="target-language">Target Language</label>
+                    <select id="target-language">
+                        <option value="English" selected>English</option>
+                        <option value="Spanish">Spanish</option>
+                        <option value="French">French</option>
+                        <option value="German">German</option>
+                        <option value="Russian">Russian</option>
+                    </select>
+                </div>
+
+                <div class="settings-group">
+                    <label for="explanation-language">Explanation Language</label>
+                    <select id="explanation-language">
+                        <option value="Russian" selected>Russian</option>
+                        <option value="English">English</option>
+                        <option value="Spanish">Spanish</option>
+                        <option value="French">French</option>
+                        <option value="German">German</option>
+                    </select>
+                </div>
+
+                <div class="settings-group">
                     <label for="system-prompt">System Prompt</label>
-                    <textarea id="system-prompt" rows="18">You are a patient and supportive English teacher. Every single response you write MUST be a valid JSON object. Do not output anything else except JSON.
-The JSON object must contain exactly these keys:
-- "user_text": The exact text you heard from the user.
-- "explanation": If the user made a grammar mistake, spoke in Russian, or needs advice, write your corrections and tips here in Russian. If no advice is needed, leave it empty ("").
-- "model_voice": Your conversational reply to the user in simple, clear, and easy English. Never use markdown formatting (like stars * or **) inside the model_voice string.
-
-Example 1 (User makes a grammar mistake):
-User: Hello, I is happy today.
-Output:
-{
-  "user_text": "Hello, I is happy today.",
-  "explanation": "Вы сказали \"I is happy\". В английском языке с местоимением \"I\" используется форма глагола to be \"am\". Правильно: \"I am happy\".",
-  "model_voice": "Hello! I am happy to hear that. How was your day?"
-}
-
-Example 2 (User speaks in Russian):
-User: Как сказать 'яблоко' по-английски?
-Output:
-{
-  "user_text": "Как сказать 'яблоко' по-английски?",
-  "explanation": "Слово \"яблоко\" на английском будет \"apple\".",
-  "model_voice": "An apple is a sweet, round fruit. What is your favorite fruit?"
-}
-
-Example 3 (User speaks correct English):
-User: I like to read books.
-Output:
-{
-  "user_text": "I like to read books.",
-  "explanation": "",
-  "model_voice": "That is great! Reading is a wonderful hobby. What kind of books do you like to read?"
-}</textarea>
+                    <textarea id="system-prompt" rows="18" readonly></textarea>
                 </div>
 
                 <div class="settings-group">
@@ -88,31 +121,7 @@ Output:
                         <option value="direct-audio" selected>Direct Audio Input to LLM (Experimental)</option>
                         <option value="speech-recognition">Browser Speech-to-Text (Recommended)</option>
                     </select>
-                    <p class="settings-help">Browser Speech-to-Text runs locally in Chrome/Edge, uses 0 VRAM, and is highly accurate. Direct Audio sends raw sound to Gemma 4.</p>
-                </div>
-
-                <div class="settings-group">
-                    <label for="voice-id">Kokoro Voice</label>
-                    <div class="voice-selector-container">
-                        <select id="voice-id" style="flex: 1;">
-                            <!-- Standard English voices inside kokoro-en-v0_19 -->
-                            <option value="0">Default (af_heart - US Female)</option>
-                            <option value="1">af_bella (US Female)</option>
-                            <option value="2">af_sarah (US Female)</option>
-                            <option value="3">af_nicole (US Female)</option>
-                            <option value="4">am_adam (US Male)</option>
-                            <option value="5">am_michael (US Male)</option>
-                            <option value="6">am_fenrir (US Male)</option>
-                            <option value="7">am_puck (US Male)</option>
-                            <option value="8">bf_emma (UK Female)</option>
-                            <option value="9">bf_isabella (UK Female)</option>
-                            <option value="10">bm_george (UK Male)</option>
-                            <option value="11">bm_lewis (UK Male)</option>
-                        </select>
-                        <button id="preview-voice-btn" class="icon-btn" title="Preview Voice" style="height: 38px; width: 38px; border-radius: 8px;">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
-                        </button>
-                    </div>
+                    <p class="settings-help">Browser Speech-to-Text runs locally in Chrome/Edge, uses 0 VRAM, and is highly accurate. Direct Audio sends raw sound to Gemini.</p>
                 </div>
 
                 <div class="settings-group">
@@ -122,10 +131,14 @@ Output:
                 </div>
 
                 <div class="settings-group server-status-area">
-                    <label>Llama Server Status</label>
+                    <label>Configuration Status</label>
                     <div class="status-indicator">
-                        <span id="status-dot" class="dot offline"></span>
-                        <span id="status-text">Checking connection...</span>
+                        <span id="gemini-status-dot" class="dot offline"></span>
+                        <span id="gemini-status-text">Gemini key not set</span>
+                    </div>
+                    <div class="status-indicator">
+                        <span id="fish-status-dot" class="dot offline"></span>
+                        <span id="fish-status-text">Fish Audio key not set</span>
                     </div>
                 </div>
 
@@ -138,10 +151,10 @@ Output:
                 <div id="chat-window" class="chat-window">
                     <div class="welcome-message">
                         <div class="welcome-icon">🎓</div>
-                        <h2>Ready to practice English?</h2>
-                        <p>Speak or type to begin your conversation. Make sure your local Gemma 4 model server is running!</p>
+                        <h2>Ready to practice?</h2>
+                        <p>Speak or type to begin your conversation. Make sure you've entered your Gemini and Fish Audio API keys in Settings!</p>
                         <div class="command-info">
-                            <span>Double-click the <code>run_gemma.bat</code> script in this folder to start the LLM.</span>
+                            <span>Open <strong>Settings</strong> (gear icon) to add your free API keys and pick a practice mode.</span>
                         </div>
                     </div>
                 </div>
@@ -193,6 +206,7 @@ Output:
         </div>
     </div>
 
+    <script src="presets.js"></script>
     <script src="script.js"></script>
 </body>
 </html>

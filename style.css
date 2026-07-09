@@ -283,7 +283,8 @@ body, html {
 
 .settings-group textarea,
 .settings-group select,
-.settings-group input[type="text"] {
+.settings-group input[type="text"],
+.settings-group input[type="password"] {
     background-color: var(--bg-input);
     border: 1px solid var(--border-color);
     border-radius: 8px;
@@ -312,6 +313,15 @@ body, html {
     font-size: 0.75rem;
     color: var(--text-muted);
     line-height: 1.4;
+}
+
+.settings-help a {
+    color: var(--accent);
+}
+
+.settings-group textarea[readonly] {
+    opacity: 0.75;
+    cursor: default;
 }
 
 .server-status-area {
