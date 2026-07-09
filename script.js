@@ -20,11 +20,12 @@ const settingsSidebar = document.getElementById('settings-sidebar');
 const systemPromptEl = document.getElementById('system-prompt');
 const inputModeEl = document.getElementById('input-mode');
 const voiceIdEl = document.getElementById('voice-id');
+const levelSelectEl = document.getElementById('level-select');
 const temperatureEl = document.getElementById('temperature');
 const tempValEl = document.getElementById('temp-val');
 const statusDot = document.getElementById('status-dot');
 const statusText = document.getElementById('status-text');
-const resetHistoryBtn = document.getElementById('reset-history');
+const clearAllBtn = document.getElementById('clear-all-btn');
 const chatWindow = document.getElementById('chat-window');
 const recordingVisualizer = document.getElementById('recording-visualizer');
 const recordTimerEl = document.getElementById('record-timer');
@@ -83,21 +84,73 @@ inputModeEl.addEventListener('change', (e) => {
     }
 });
 
-// 3. Clear Chat History
-resetHistoryBtn.addEventListener('click', () => {
-    chatHistory = [];
-    chatWindow.innerHTML = `
-        <div class="welcome-message">
-            <div class="welcome-icon">🎓</div>
-            <h2>Ready to practice English?</h2>
-            <p>Speak or type to begin your conversation. Make sure your local Gemma 4 model server is running!</p>
-            <div class="command-info">
-                <span>Double-click the <code>run_gemma.bat</code> script in this folder to start the LLM.</span>
-            </div>
+// 3. Clear Chat History (button lives in the header, top of the app)
+const CHAT_KEY = 'talkerChatHistory';
+const WELCOME_HTML = `
+    <div class="welcome-message">
+        <div class="welcome-icon">🎓</div>
+        <h2>Ready to practice English?</h2>
+        <p>Speak or type to begin your conversation. Make sure your local Gemma 4 model server is running!</p>
+        <div class="command-info">
+            <span>Double-click the <code>run_gemma.bat</code> script in this folder to start the LLM.</span>
         </div>
-    `;
+    </div>
+`;
+
+function clearAllHistory() {
+    if (!confirm("Удалить всю историю диалога? Это действие нельзя отменить.")) return;
+    document.querySelectorAll('audio').forEach(a => a.pause());
+    chatHistory = [];
+    localStorage.removeItem(CHAT_KEY);
+    chatWindow.innerHTML = WELCOME_HTML;
     settingsSidebar.classList.remove('open');
+}
+
+clearAllBtn.addEventListener('click', clearAllHistory);
+
+function saveChatHistory() {
+    localStorage.setItem(CHAT_KEY, JSON.stringify(chatHistory));
+}
+
+// Restore persisted history on page load. Each stored assistant entry still
+// holds the model's raw JSON reply, so appendMessage can parse and render it
+// (including the explanation box) exactly as it did live - only TTS audio
+// and reasoning_content are not replayed.
+function restoreChatHistory() {
+    let stored = [];
+    try {
+        stored = JSON.parse(localStorage.getItem(CHAT_KEY)) || [];
+    } catch (e) {
+        stored = [];
+    }
+    if (!stored.length) return;
+
+    chatHistory = stored;
+    document.querySelector('.welcome-message')?.remove();
+
+    chatHistory.forEach(entry => {
+        appendMessage(entry.role, entry.content);
+    });
+}
+
+// 3b. Proficiency Level (CEFR) - injected as the first line of the system
+// prompt so it applies live even though the prompt itself is free-text.
+const LEVEL_KEY = 'talkerLevel';
+const LEVEL_LINE_REGEX = /^Adjust your language for a .*? \(CEFR\) level learner\.\n\n/;
+
+function applyLevelToPrompt(level) {
+    const stripped = systemPromptEl.value.replace(LEVEL_LINE_REGEX, '');
+    systemPromptEl.value = `Adjust your language for a ${level} (CEFR) level learner.\n\n${stripped}`;
+}
+
+levelSelectEl.addEventListener('change', () => {
+    applyLevelToPrompt(levelSelectEl.value);
+    localStorage.setItem(LEVEL_KEY, levelSelectEl.value);
 });
+
+const savedLevel = localStorage.getItem(LEVEL_KEY) || 'B1';
+levelSelectEl.value = savedLevel;
+applyLevelToPrompt(savedLevel);
 
 // 4. Check Llama Server Status
 async function checkLlamaStatus() {
@@ -173,6 +226,7 @@ function initSpeechRecognition() {
 
 // Call on startup
 initSpeechRecognition();
+restoreChatHistory();
 
 // 6. Direct Audio Recording using Web Audio API (WAV output)
 async function startAudioRecording() {
@@ -579,6 +633,7 @@ function deleteMessage(bubbleContainer, mode) {
         chatHistory = chatHistory.slice(0, pos);
         containers.slice(pos).forEach(c => c.remove());
     }
+    saveChatHistory();
 
     console.log(`[Delete] Mode=${mode}, position=${pos}. Remaining history count: ${chatHistory.length}`);
 }
@@ -770,7 +825,8 @@ async function sendTextMessage() {
     // Render user message bubble
     appendMessage('user', text);
     chatHistory.push({ role: 'user', content: text });
-    
+    saveChatHistory();
+
     // Show typing
     showTypingIndicator();
     
@@ -801,7 +857,8 @@ async function sendTextMessage() {
         // Append response & trigger TTS
         const bubble = appendMessage('assistant', modelReply, reasoning);
         chatHistory.push({ role: 'assistant', content: modelReply });
-        
+        saveChatHistory();
+
         const parsed = parseGemmaResponse(modelReply, reasoning);
         await generateTTS(parsed.reply, bubble);
 
@@ -861,7 +918,8 @@ async function sendVoiceToLLM(wavBlob) {
         // Append model response & TTS
         const bubble = appendMessage('assistant', modelReply, reasoning);
         chatHistory.push({ role: 'assistant', content: modelReply });
-        
+        saveChatHistory();
+
         await generateTTS(parsed.reply, bubble);
         
     } catch (err) {

@@ -169,7 +169,27 @@ body, html {
 
 .header-actions {
     display: flex;
+    align-items: center;
     gap: 0.75rem;
+}
+
+.level-select {
+    height: 40px;
+    padding: 0 0.6rem;
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-input);
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    outline: none;
+}
+
+.level-select:hover,
+.level-select:focus {
+    color: var(--text-primary);
+    border-color: var(--border-active);
 }
 
 /* Buttons */
