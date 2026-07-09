@@ -482,6 +482,7 @@ function appendMessage(role, text, reasoningContent = "") {
     bubble.appendChild(header);
     bubble.appendChild(content);
     bubble.contentElement = content; // Store reference to update text later
+    bubble.headerElement = header; // Store reference to attach an inline speech player later
 
     if (role === 'user') {
         lastUserBubble = bubble;
@@ -524,7 +525,7 @@ function appendMessage(role, text, reasoningContent = "") {
         if (parsed.explanation) {
             const expBox = document.createElement('div');
             expBox.className = 'explanation-box';
-            expBox.innerHTML = `<strong>💡 Совет учителя:</strong>${parsed.explanation}`;
+            expBox.innerHTML = `<strong>💡 Совет учителя:</strong><span>${parsed.explanation}</span>`;
             bubble.appendChild(expBox);
         }
     }
@@ -599,10 +600,10 @@ function hideTypingIndicator() {
     }
 }
 
-// 9. Play speech utility (sleek audio controller)
-function addSpeechPlayerToBubble(bubbleElement, audioUrl) {
+// 9. Play speech utility (compact inline controller, sits in the bubble header)
+function addSpeechPlayerToBubble(headerElement, audioUrl, autoplay = true) {
     const speechPlayer = document.createElement('div');
-    speechPlayer.className = 'speech-player';
+    speechPlayer.className = 'speech-player compact';
 
     const playBtn = document.createElement('button');
     playBtn.className = 'play-btn';
@@ -625,8 +626,8 @@ function addSpeechPlayerToBubble(bubbleElement, audioUrl) {
     speechPlayer.appendChild(playBtn);
     speechPlayer.appendChild(track);
     speechPlayer.appendChild(timeEl);
-    
-    bubbleElement.appendChild(speechPlayer);
+
+    headerElement.appendChild(speechPlayer);
 
     const audio = new Audio(audioUrl);
     const playIcon = playBtn.querySelector('.play-icon');
@@ -704,8 +705,9 @@ function addSpeechPlayerToBubble(bubbleElement, audioUrl) {
         }
     });
 
-    // Auto Play
-    audio.play().catch(e => console.log("Auto-play blocked by browser. Click play button to hear response."));
+    if (autoplay) {
+        audio.play().catch(e => console.log("Auto-play blocked by browser. Click play button to hear response."));
+    }
 }
 
 // 10. Generate Kokoro TTS
@@ -732,7 +734,7 @@ async function generateTTS(text, bubbleEl) {
 
         const audioBlob = await response.blob();
         const audioUrl = URL.createObjectURL(audioBlob);
-        addSpeechPlayerToBubble(bubbleEl, audioUrl);
+        addSpeechPlayerToBubble(bubbleEl.headerElement, audioUrl);
     } catch (err) {
         console.error("Error generating speech:", err);
     }
@@ -793,8 +795,11 @@ async function sendTextMessage() {
 // 12. Send Raw Voice Message to LLM (Direct Audio Input Multimodal)
 async function sendVoiceToLLM(wavBlob) {
     const userBubble = appendMessage('user', '🎙️ (Sending voice...)');
+    // Let the user play back exactly what was recorded, in case recognition
+    // seems off and they want to check what audio was actually captured.
+    addSpeechPlayerToBubble(userBubble.headerElement, URL.createObjectURL(wavBlob), false);
     showTypingIndicator();
-    
+
     const formData = new FormData();
     formData.append('audio_file', wavBlob, 'user_voice.wav');
     formData.append('system_prompt', systemPromptEl.value);
