@@ -1,0 +1,15 @@
+[project]
+name = "talker"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "cryptography>=49.0.0",
+    "fastapi>=0.139.0",
+    "httpx>=0.28.1",
+    "numpy>=2.5.1",
+    "python-multipart>=0.0.32",
+    "sherpa-onnx>=1.13.4",
+    "uvicorn>=0.51.0",
+]
