@@ -140,6 +140,7 @@ function restoreChatHistory() {
             appendAssistantMessage({
                 model_voice: entry.content,
                 explanation: entry.explanation || '',
+                suggestion: entry.suggestion || '',
                 raw: entry.raw || entry.content,
             });
         }
@@ -240,7 +241,6 @@ function updateConfigStatus() {
 }
 
 loadSettings();
-restoreChatHistory();
 
 // 5. Initialize Web Speech Recognition
 function initSpeechRecognition() {
@@ -636,6 +636,13 @@ function appendAssistantMessage(parsed) {
         bubble.appendChild(expBox);
     }
 
+    if (parsed.suggestion) {
+        const sugBox = document.createElement('div');
+        sugBox.className = 'suggestion-box';
+        sugBox.innerHTML = `<strong>💬 Можно ответить:</strong><span>${parsed.suggestion}</span>`;
+        bubble.appendChild(sugBox);
+    }
+
     return bubble;
 }
 
@@ -899,7 +906,7 @@ async function sendTextMessage() {
 
         // Append response & trigger TTS
         const bubble = appendAssistantMessage(parsed);
-        chatHistory.push({ role: 'assistant', content: parsed.model_voice, explanation: parsed.explanation || '', raw: parsed.raw });
+        chatHistory.push({ role: 'assistant', content: parsed.model_voice, explanation: parsed.explanation || '', suggestion: parsed.suggestion || '', raw: parsed.raw });
         saveChatHistory();
 
         await generateTTS(parsed.model_voice, bubble);
@@ -959,7 +966,7 @@ async function sendVoiceToLLM(wavBlob) {
 
         // Append model response & TTS
         const bubble = appendAssistantMessage(parsed);
-        chatHistory.push({ role: 'assistant', content: parsed.model_voice, explanation: parsed.explanation || '', raw: parsed.raw });
+        chatHistory.push({ role: 'assistant', content: parsed.model_voice, explanation: parsed.explanation || '', suggestion: parsed.suggestion || '', raw: parsed.raw });
         saveChatHistory();
 
         await generateTTS(parsed.model_voice, bubble);
@@ -1094,3 +1101,8 @@ window.addEventListener('keydown', (e) => {
         rawModal.classList.add('hidden');
     }
 });
+
+// 16. Restore any chat history persisted from a previous session. Called
+// last so all `let`/`const` bindings it touches (e.g. lastUserBubble) are
+// already initialized - calling it earlier hits the temporal dead zone.
+restoreChatHistory();

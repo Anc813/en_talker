@@ -22,9 +22,10 @@ RESPONSE_SCHEMA = {
     "properties": {
         "user_text": {"type": "STRING"},
         "explanation": {"type": "STRING"},
+        "suggestion": {"type": "STRING"},
         "model_voice": {"type": "STRING"},
     },
-    "required": ["user_text", "explanation", "model_voice"],
+    "required": ["user_text", "explanation", "suggestion", "model_voice"],
 }
 
 app = FastAPI(title="Talker Backend")
@@ -116,6 +117,7 @@ async def gemini_chat(payload: GeminiChatRequest):
     return {
         "user_text": parsed.get("user_text", ""),
         "explanation": parsed.get("explanation", ""),
+        "suggestion": parsed.get("suggestion", ""),
         "model_voice": parsed.get("model_voice", ""),
         "raw": raw_text,
     }

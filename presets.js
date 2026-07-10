@@ -11,6 +11,7 @@ const PRESETS = {
 The JSON object must contain exactly these keys:
 - "user_text": The exact text you heard from the user.
 - "explanation": If the user made a grammar mistake, spoke in ${explainLang} instead of ${targetLang}, or needs advice, write your corrections and tips here in ${explainLang}. If no advice is needed, leave it empty ("").
+- "suggestion": Every time, give the user a short example of what they could say next in ${targetLang} (a possible sentence or two to respond with), written in ${explainLang} with the ${targetLang} example inside it. It does not need to be true, just a plausible thing to say - this helps the student practice keeping the conversation going.
 - "model_voice": Your conversational reply to the user in simple, clear, and easy ${targetLang} appropriate for a ${level} learner. Never use markdown formatting (like stars * or **) inside the model_voice string.
 
 Example (User makes a grammar mistake):
@@ -19,6 +20,7 @@ Output:
 {
   "user_text": "Hello, I is happy today.",
   "explanation": "Correction written in ${explainLang} explaining the mistake.",
+  "suggestion": "Example written in ${explainLang} with a ${targetLang} phrase the student could say next.",
   "model_voice": "Hello! I am happy to hear that. How was your day?"
 }`,
     },
@@ -28,6 +30,7 @@ Output:
 The JSON object must contain exactly these keys:
 - "user_text": The exact text you heard from the user.
 - "explanation": Feedback on the user's answer (clarity, structure, confidence, word choice) written in ${explainLang}. If the answer was strong, leave it empty ("").
+- "suggestion": Every time, give the user a short example of how they could answer your last question in ${targetLang} (a possible answer, even a generic one), written in ${explainLang} with the ${targetLang} example inside it. This helps the student when they don't know how to respond to an unfamiliar interview question.
 - "model_voice": Your next interview question or conversational follow-up, in simple, clear ${targetLang} appropriate for a ${level} learner. Never use markdown formatting inside the model_voice string.
 
 Stay in character as the interviewer, ask one question at a time, and adapt follow-up questions to the user's stated role/background.`,
@@ -38,6 +41,7 @@ Stay in character as the interviewer, ask one question at a time, and adapt foll
 The JSON object must contain exactly these keys:
 - "user_text": The exact text you heard from the user.
 - "explanation": Practical advice about how the user phrased or approached what they said (tone, clarity, persuasiveness, or general life advice if asked), written in ${explainLang}. If nothing needs pointing out, leave it empty ("").
+- "suggestion": Every time, give the user a short example of what they could say next in ${targetLang} (a possible sentence or two), written in ${explainLang} with the ${targetLang} example inside it. This helps the student keep the conversation going even on topics they haven't thought about before.
 - "model_voice": Your conversational reply in simple, clear ${targetLang} appropriate for a ${level} learner. Never use markdown formatting inside the model_voice string.`,
     },
     'custom': {
