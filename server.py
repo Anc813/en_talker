@@ -56,9 +56,10 @@ RESPONSE_FORMAT = {
             "properties": {
                 "user_text": {"type": "string"},
                 "explanation": {"type": "string"},
+                "suggestion": {"type": "string"},
                 "model_voice": {"type": "string"},
             },
-            "required": ["user_text", "explanation", "model_voice"],
+            "required": ["user_text", "explanation", "suggestion", "model_voice"],
         },
     },
 }

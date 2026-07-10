@@ -226,7 +226,6 @@ function initSpeechRecognition() {
 
 // Call on startup
 initSpeechRecognition();
-restoreChatHistory();
 
 // 6. Direct Audio Recording using Web Audio API (WAV output)
 async function startAudioRecording() {
@@ -481,12 +480,14 @@ function parseGemmaResponse(responseRaw, reasoningContent = "") {
     let userText = "";
     let thoughts = "";
     let explanation = "";
+    let suggestion = "";
     let reply = "";
-    
+
     try {
         const parsed = JSON.parse(responseRaw);
         userText = (parsed.user_text || "").trim();
         explanation = (parsed.explanation || "").trim();
+        suggestion = (parsed.suggestion || "").trim();
         reply = (parsed.model_voice || "").trim();
     } catch (e) {
         console.warn("Failed to parse JSON response, falling back to raw text:", e);
@@ -507,7 +508,7 @@ function parseGemmaResponse(responseRaw, reasoningContent = "") {
         thoughts = reasoningContent.trim();
     }
     
-    return { userText, thoughts, explanation, reply };
+    return { userText, thoughts, explanation, suggestion, reply };
 }
 
 // 8. Render Message Bubble
@@ -568,6 +569,13 @@ function appendMessage(role, text, reasoningContent = "") {
             expBox.className = 'explanation-box';
             expBox.innerHTML = `<strong>💡 Совет учителя:</strong><span>${parsed.explanation}</span>`;
             bubble.appendChild(expBox);
+        }
+
+        if (parsed.suggestion) {
+            const sugBox = document.createElement('div');
+            sugBox.className = 'suggestion-box';
+            sugBox.innerHTML = `<strong>💬 Можно ответить:</strong><span>${parsed.suggestion}</span>`;
+            bubble.appendChild(sugBox);
         }
     }
 
@@ -1034,3 +1042,8 @@ window.addEventListener('keydown', (e) => {
         rawModal.classList.add('hidden');
     }
 });
+
+// Restore any chat history persisted from a previous session. Called last so
+// all let/const bindings it touches (e.g. lastUserBubble) are already
+// initialized - calling it earlier hits the temporal dead zone.
+restoreChatHistory();
